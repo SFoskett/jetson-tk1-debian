@@ -7,12 +7,12 @@ TK1_USER=tk1
 
 # Password hash for the default account. Create one with:
 #   openssl passwd -6
-# Leave empty to use the default password tk1, which must be changed at
-# the first login. Use single quotes, since the hash contains $ signs.
+# If left empty the default password will be tk1, which must be changed from
+# physical keyboard (SSH disabled) at first login. Use single quotes.
 TK1_PASSWORD_HASH=''
 
-# Full path to a file of SSH public keys (authorized_keys format). With a
-# key, SSH accepts keys only. Use a full path, since build.sh runs as root.
+# Full path to a file of SSH public key file (authorized_keys format). If
+# provided, SSH accepts keys only (no interactive login).
 TK1_SSH_KEYS=''
 
 # Time zone for the board, which also sets when automatic reboots for
