@@ -2,7 +2,9 @@
 
 This project builds a Debian 13 (trixie) image for the NVIDIA Jetson TK1 and flashes it using only open-source tools. Boards run Debian's own mainline Linux kernel and the mainline U-Boot bootloader instead of NVIDIA's 2014-era Linux for Tegra, get Debian security updates automatically, can run without a fan, and are set up to be secure and to spare their aging eMMC storage.
 
-The image is meant for headless use, such as a UPS monitor with NUT or an SSH jump host, but it works with a monitor and keyboard too.
+For more context, see my blog post: [Reviving the NVIDIA Jetson TK1 with a Hardened Mainline Debian Image](https://blog.fosketts.net/2026/12/01/reviving-the-nvidia-jetson-tk1-with-a-hardened-mainline-debian-image/)
+
+The image is meant for headless use, such as a UPS monitor with NUT or an SSH jump host, but it works with a monitor and keyboard too. Note that some hardware, including the Kepler GPU, is disabled as it is no longer useful.
 
 This README covers the recommended, fully open-source process. Two other installation methods are documented separately:
 
@@ -15,25 +17,25 @@ Gigabit Ethernet (with firmware), USB 3.0, the eMMC, HDMI video with a text cons
 
 A few things are limited:
 
-- **Fanless operation.** The image adds gradual CPU throttling that starts at 80°C, so a board with only its stock heat sink can run at full load indefinitely. Under sustained load on all four cores it holds about 84°C and keeps roughly 84% of its peak speed.
-- **The GPU is powered off** by default, since headless boards don't use it. See "Using the GPU" below to turn it back on.
+- **Fanless operation.** The image adds gradual CPU throttling that starts at 80°C, so a board with only its stock heat sink can run at full load indefinitely. Under sustained load on all four cores it holds about 84°C and keeps roughly 84% of its peak speed. You may, of course, also keep the fan plugged in or replace the pathetic heatsink with something useful.
+- **The GPU is powered off** by default, since headless boards don't use it. See "Using the GPU" below to turn it back on. But you really don't want to.
 - **Analog audio does not work**, because Debian's kernel is built without the Tegra audio drivers it needs. It is disabled so it doesn't hold up booting.
-- **The SD card slot runs in high-speed mode** (about 22 MB/s), since the Tegra124 driver does not offer the faster UHS modes.
+- **The SD card slot runs in (slow) "high-speed" mode** (about 22 MB/s), since the Tegra124 driver does not offer the faster UHS modes.
 - **Memory runs at a fixed 924 MHz.** Dynamic memory scaling was tested and found unstable on these boards, so it is not enabled.
 
 ## Good uses and limits
 
-The TK1 has four fast ARM cores, 2 GB of RAM, gigabit Ethernet, a SATA port, USB 3.0, a mini-PCIe slot that can take a second Ethernet port, a hardware watchdog, and a real serial port. It also has real limits, and they decide which jobs it suits.
+The TK1 has four fast ARM cores, 2 GB of RAM, gigabit Ethernet, embedded eMMC storage, a SATA port, USB 3.0, a mini-PCIe slot that can take a second Ethernet port, a hardware watchdog, and a real serial port. It also has real limits, and they decide which jobs it suits.
 
-### What limits it
+### Limits and shortcomings
 
-- **The eMMC is old and fragile.** Anything that writes constantly, such as databases, metrics storage, log collection, or downloads, should write to a SATA drive instead. A hard drive is fine for most uses, since the CPU, not the drive, usually sets the speed.
-- **It is a 32-bit ARM (armhf) system.** Debian supports it fully, but outside Debian, 32-bit ARM support is shrinking. Home Assistant has dropped it, and many Docker images no longer offer armhf builds, so check before planning around a container.
+- **The eMMC is old and fragile.** NVIDIA equipped it with a pretty nice SSD but it's small and 10 years old. Anything that writes constantly, such as databases, metrics storage, log collection, or downloads, should write to a SATA drive instead. A hard drive is fine for most uses, since the CPU, not the drive, usually sets the speed.
+- **It is a 32-bit ARM (armhf) system.** Debian supports it fully, but outside Debian, 32-bit ARM support is shrinking. Home Assistant has dropped it, and many Docker images no longer offer armhf builds, so check before planning around a container. The other little ARM core is AWOL.
 - **It has no AES instructions.** The Cortex-A15 predates ARM's encryption instructions, but its NEON vector unit makes ChaCha20 fast, so software that can use ChaCha20 runs far better than software that needs AES.
 - **Go programs encrypt slowly.** Go's ChaCha20 code has no optimized version for 32-bit ARM, so programs written in Go, including Tailscale, encrypt about five times slower per core than OpenSSL or the kernel.
 - **The GPU is not usable for computing.** Mainline Linux has no CUDA for this chip, and the open-source driver offers no practical compute on it.
-- **Sustained full load is throttled.** Without a fan, all four cores at full load settle at about 84°C and about 84% of peak speed. Short bursts run at full speed.
-- **There is one USB port.** Using a USB hub has not been tested yet.
+- **Sustained full load is throttled.** Without a fan, all four cores at full load settle at about 84°C and about 84% of peak speed. Short bursts run at full speed, and a fan really helps.
+- **There is one USB port.** Using a USB hub has not been thoroughly tested but appears to work fine.
 
 ### Measured performance
 
@@ -67,7 +69,7 @@ The kernel's WireGuard uses the same NEON-optimized ChaCha20 as OpenSSL.
 - **A backup target or small file server**, with rsync, restic, or Samba.
 - **A log collector or honeypot**, with the logs on the drive.
 
-The SATA power header supplies 5 V and 12 V. A 2.5-inch drive needs only 5 V; a 3.5-inch drive also needs 12 V, so check that the power supply has headroom for its spin-up.
+The SATA power header supplies 5 V and 12 V using a 4-pin Molex connector. A 2.5-inch drive needs only 5 V; a 3.5-inch drive also needs 12 V, so check that the power supply has headroom for its spin-up.
 
 ### Fits with a second Ethernet port
 
@@ -91,6 +93,8 @@ Tailscale publishes Debian packages for armhf. Install it from Tailscale's own a
 
 ## Security defaults
 
+This image was designed with security in mind, especially against initial network intrusion.
+
 - SSH is the only service reachable from the network. A default-deny firewall drops all other incoming connections, apart from multicast DNS name lookups; see "Opening firewall ports" below.
 - Root cannot log in, either at the console or over SSH. The default user has sudo access.
 - SSH allows no root logins, limits login attempts, and disables agent, X11, and socket forwarding and tunneling. Local TCP forwarding stays on so the board can serve as an SSH jump host (`ssh -J`).
@@ -105,7 +109,7 @@ One risk comes with automatic updates: if a future kernel update failed to boot,
 The eMMC in these boards is over a decade old, and if it wears out the board is unusable. The image reduces writes in several ways:
 
 - **The system log is kept in RAM** (up to 32 MB) and is lost at every reboot. To keep logs on the eMMC instead, change `Storage=volatile` to `Storage=persistent` in `/etc/systemd/journald.conf.d/tk1.conf` and reboot.
-- The filesystem flushes pending writes every 60 seconds instead of every 5, and does not record file access times. A sudden power loss can lose up to a minute of recent changes.
+- **The filesystem flushes pending writes every 60 seconds** instead of every 5, and does not record file access times. A sudden power loss can lose up to a minute of recent changes.
 - `/tmp` is in RAM, and the eMMC is trimmed weekly to help its wear leveling.
 - apt stores its package lists compressed and skips description translations, which greatly reduces the writes from its daily update check.
 
@@ -115,7 +119,7 @@ The eMMC in these boards is over a decade old, and if it wears out the board is 
 - A micro-USB cable from that computer to the TK1's micro-USB port.
 - Network access for the TK1 through its Ethernet port.
 
-No serial console, monitor, or keyboard is needed if you build the image with your own password or SSH key.
+No serial port, monitor, or keyboard is needed if you build the image with your own password or SSH key.
 
 Install the tools for building and flashing:
 
@@ -162,7 +166,7 @@ When the build finishes, it gives `output/` and everything in it back to your ac
 - `output/tk1-trixie-YYYYMMDD.img.zst`, the root filesystem image, and a matching `.sha256` checksum file.
 - `output/flash/`, the files for flashing: the boot configuration table (`tk1.bct`), the boot image for the eMMC (`boot0.img`), Debian's U-Boot (`u-boot.bin`), and a copy of it that runs the flashing steps on its own (`u-boot-flash.bin`).
 
-**Do not share an image built with a `local.conf`.** It contains your SSH public key and your password hash, and anyone with the image can attempt to crack the hash offline. To give someone an image, build one with settings meant for them, or build one with no `local.conf`, which uses the default password and the SSH lockout.
+**Do not share an image built with a `local.conf`.** It contains your SSH public key and your password hash (if you supply them), and anyone with the image can attempt to crack the hash offline. To give someone an image, build one with settings meant for them, or build one with no `local.conf`, which uses the default password and the SSH lockout.
 
 ## Flashing a board
 
@@ -172,7 +176,7 @@ Put the board in recovery mode: with it powered on, hold the FORCE RECOVERY butt
 sudo ./flash-tk1.sh
 ```
 
-The script uses the newest image in `output/`, or you can give it the path of a specific image. It takes about two minutes:
+The script uses the newest image in `output/`, or you can give it the path of a specific image. Flashing takes about two minutes:
 
 1. It sends the boot configuration and the flashing copy of U-Boot to the board's memory over USB with tegrarcm. U-Boot resets any settings saved on the board, then makes the eMMC appear on your computer as a USB disk.
 2. It writes the boot configuration and U-Boot to the eMMC's boot0 area.
@@ -240,13 +244,15 @@ The firewall keeps its rules in its own table, named `tk1`, and reloading it rep
 
 ### Using the GPU
 
-The GPU is powered off because its driver, nouveau, is blacklisted. To use it, delete `/etc/modprobe.d/blacklist-nouveau.conf` and `/etc/tk1/gpu-rail-off`, then rebuild the device tree and initramfs and reboot:
+The GPU is powered off because it is useless; its driver, nouveau, is blacklisted. To turn it on, delete `/etc/modprobe.d/blacklist-nouveau.conf` and `/etc/tk1/gpu-rail-off`, then rebuild the device tree and initramfs and reboot:
 
 ```
 sudo /etc/kernel/postinst.d/50-tk1-dtb $(uname -r)
 sudo update-initramfs -u
 sudo reboot
 ```
+
+Then admire the fact that it's still useless but now consumes power.
 
 ### How the board-specific changes work
 
