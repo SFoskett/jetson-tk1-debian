@@ -28,9 +28,12 @@ for f in tk1.bct u-boot-flash.bin boot0.img; do
 done
 echo "Image: $img"
 
-# Find the disk U-Boot exposes over USB. Only a USB disk that identifies
-# itself as U-Boot's mass storage device ("Linux UMS disk") is considered,
-# and its size must match what is expected, so no other disk is touched.
+# Find the disk U-Boot exposes over USB. Only a disk that matches the following is considered:
+# - TRAN must be USB (no NVMe, SATA, etc)
+# - VENDOR must start with "Linux"
+# - MODEL must start with "UMS disk"
+# - boot0 must be exactly 4194304 bytes in size
+# This should never match anything else
 find_ums_disk() {
 	local want="$1" line name size tran vendor model
 	local re='^NAME="([^"]*)" SIZE="([0-9]*)" TRAN="([^"]*)" VENDOR="([^"]*)" MODEL="([^"]*)"'
