@@ -1,12 +1,12 @@
 # Manual installation with the serial console
 
-This guide installs the image by hand from U-Boot's command prompt, using a serial console and U-Boot's USB mass storage mode. It is how this project was first developed. `flash-tk1.sh` automates exactly these steps, so this guide is mainly for understanding the process, debugging, and recovering a board when something goes wrong.
+This guide installs the image by hand from U-Boot's command prompt, using a serial console and U-Boot's USB mass storage mode. This is provided as documentation of the original method of installation for this project and to enable future hackers to develop their own methods. `flash-tk1.sh` automates exactly these steps, so this guide is mainly for understanding the process, debugging, and recovering a board when something goes wrong.
 
 Build the image first, as described in the [main README](../README.md). The build's `output/flash/` directory has everything used here.
 
 ## Connecting a serial console
 
-The TK1's DB9 port is a real RS-232 serial port, running at 115200 baud, 8 data bits, no parity, 1 stop bit. You need a USB-to-serial adapter and a null-modem adapter or cable between it and the TK1.
+The TK1's DB9 port is a real RS-232 serial port, running at 115200 baud, 8 data bits, no parity, 1 stop bit. You need a host with a serial port or a USB-to-serial adapter as well as a null-modem cable between them. The null-modem cable can be very simple: Connect pin 2 on each DB9 port to pin 3 on the other and connect pin 5 straight through. No other pins are needed.
 
 On Linux, the adapter usually appears as `/dev/ttyUSB0`. Your account needs to be in the `dialout` group to open it (`sudo usermod -aG dialout $USER`, then log out and back in), or use sudo. Then connect with any terminal program, for example:
 
@@ -20,7 +20,7 @@ U-Boot gives you very little time to interrupt its countdown. Holding a key down
 
 Put the board in recovery mode: hold FORCE RECOVERY, press and release RESET, and release FORCE RECOVERY a second or two later. A board running this image can instead be sent there with `sudo systemctl reboot --reboot-argument=forced-recovery`. From U-Boot's prompt, `mw.l 0x7000e450 0x2` followed by `reset` does the same, since it sets the chip's recovery flag before restarting.
 
-Check that your computer sees the board:
+Check that your computer sees the TK1 over USB:
 
 ```
 lsusb | grep -i nvidia
